@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -15,8 +16,11 @@ from solver import solve_cvrp
 from validator import validate_solution
 from visualization import (
     build_convergence_chart,
+    build_demand_histogram,
     build_distance_chart,
+    build_instance_preview_map,
     build_route_map,
+    build_scenario_comparison_chart,
     build_utilization_chart,
 )
 
@@ -27,16 +31,63 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Subtle professional styling
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
+    .block-container { padding-top: 1.25rem; padding-bottom: 2.5rem; }
+    .hero-banner {
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 58%, #0284c7 100%);
+        color: #f8fafc;
+        padding: 1.6rem 2rem;
+        border-radius: 14px;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+    .hero-banner h1 {
+        margin: 0 0 0.35rem 0;
+        font-size: 1.95rem;
+        font-weight: 700;
+        color: #ffffff;
+    }
+    .hero-banner p {
+        margin: 0;
+        font-size: 1rem;
+        color: #cbd5e1;
+    }
+    .badge-row {
+        margin-top: 0.85rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .pill-badge {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #f8fafc;
+        padding: 0.22rem 0.7rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 500;
+    }
+    .info-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 1.15rem 1.25rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        height: 100%;
+    }
+    .info-card h4 {
+        margin-top: 0;
+        color: #0f172a;
+        font-weight: 700;
+    }
     div[data-testid="stMetric"] {
         background-color: #f8fafc;
         border: 1px solid #e2e8f0;
-        border-radius: 8px;
+        border-radius: 10px;
         padding: 12px 16px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
     </style>
     """,
@@ -59,56 +110,94 @@ def _clear_instance_state() -> None:
 
 
 def _render_overview() -> None:
-    st.title("Vehicle Routing Decision-Support System")
-    st.caption("Capacitated Vehicle Routing Problem (CVRP) — Optimization & Logistics Analytics")
+    st.markdown(
+        """
+        <div class="hero-banner">
+            <h1>Vehicle Routing Decision-Support System</h1>
+            <p>Interactive Operations Research Platform for the Capacitated Vehicle Routing Problem (CVRP)</p>
+            <div class="badge-row">
+                <span class="pill-badge">AMNRO Metaheuristic (ALNS + VNS + SISR)</span>
+                <span class="pill-badge">Strict 30s Monotonic Limit</span>
+                <span class="pill-badge">TSPLIB EUC_2D Integer Distance</span>
+                <span class="pill-badge">Independent Solution Validator</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Problem Overview")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
         st.markdown(
             """
-            A logistics fleet operates from a **central depot** to serve geographically dispersed
-            customers with known demands. Each vehicle has a fixed **carrying capacity**, and
-            every customer must be visited **exactly once** on a route that starts and ends at
-            the depot.
-            """
+            <div class="info-card">
+                <h4>1. Upload & Inspect</h4>
+                <p>Load any compatible <code>EUC_2D</code> CVRP <code>.vrp</code> file in memory. Explore spatial layout, depot location, and customer demand distribution.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
+    with c2:
+        st.markdown(
+            """
+            <div class="info-card">
+                <h4>2. Optimize (≤ 30s)</h4>
+                <p>Run the self-developed AMNRO solver from scratch under a strict 30-second wall-clock deadline with adaptive operator selection.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c3:
+        st.markdown(
+            """
+            <div class="info-card">
+                <h4>3. Validate & Visualize</h4>
+                <p>Every route is independently verified for coverage, capacity, and integer distances, then rendered on an interactive Plotly map.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c4:
+        st.markdown(
+            """
+            <div class="info-card">
+                <h4>4. Insights & Scenarios</h4>
+                <p>Review data-driven Management Insights, export schedules, and compare what-if capacity, demand, or fleet scenarios.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("")
+    col1, col2 = st.columns(2)
+    with col1:
         st.subheader("Optimization Objective")
         st.markdown(
             """
             Minimize **total integer travel distance** across all active vehicle routes using the
             standard TSPLIB `EUC_2D` convention:
-            `d(i, j) = floor(sqrt((x_i - x_j)^2 + (y_i - y_j)^2) + 0.5)`, summed over every
-            route leg including both depot legs.
+
+            $$d(i, j) = \\lfloor \\sqrt{(x_i - x_j)^2 + (y_i - y_j)^2} + 0.5 \\rfloor$$
+
+            Every edge distance—including both depot departure and return legs—is rounded to the
+            nearest integer and summed across all routes.
             """
         )
 
     with col2:
-        st.subheader("How This Application Works")
-        st.markdown(
-            """
-            1. **Upload Instance:** Load any compatible `EUC_2D` CVRP `.vrp` file in memory.
-            2. **Optimization:** Run our self-developed Clarke-Wright + Variable Neighborhood
-               Descent + Iterated Local Search solver under a strict **30-second** wall-clock limit.
-            3. **Independent Validation:** Every solution is verified independently against
-               customer coverage, depot rules, capacity limits, and exact integer distances.
-            4. **Analytics & Scenarios:** Explore interactive route maps, vehicle-level metrics,
-               management insights, and what-if operational scenarios.
-            """
-        )
         st.subheader("Key Operational Constraints")
         st.markdown(
             """
-            - **Single Central Depot:** All routes start and end at the designated depot.
-            - **Complete Coverage:** Every customer is visited once (no omissions or split deliveries).
-            - **Vehicle Capacity:** Route demand never exceeds vehicle capacity.
-            - **Strict Runtime Limit:** Complete optimization finishes within 30 seconds.
+            - **Single Central Depot:** Every nonempty route begins and ends at the designated depot.
+            - **Complete Customer Coverage:** Every customer is visited exactly once (no omissions or split deliveries).
+            - **Vehicle Capacity:** Total customer demand on each route never exceeds vehicle capacity.
+            - **Session Privacy:** Uploaded `.vrp` files are processed strictly in memory and isolated per user session.
             """
         )
 
 
 def _render_upload() -> None:
-    st.header("1. Upload CVRP Instance")
+    st.header("1. Upload & Explore CVRP Instance")
     st.write(
         "Upload any standard `CVRP` (`EUC_2D`) `.vrp` file. Uploaded data is processed strictly "
         "in memory for your current session and is never written to disk."
@@ -121,7 +210,6 @@ def _render_upload() -> None:
         help="Standard TSPLIB/CVRPLIB format with NODE_COORD_SECTION, DEMAND_SECTION, and DEPOT_SECTION.",
     )
 
-    # Handle file upload / replacement / removal
     if uploaded is not None:
         upload_sig = f"upload:{uploaded.name}:{uploaded.size}"
         if st.session_state.get("source_label") != upload_sig:
@@ -135,10 +223,8 @@ def _render_upload() -> None:
             except VRPParseError as exc:
                 st.error(f"Invalid .vrp file '{uploaded.name}': {exc}")
     elif st.session_state.get("source_label", "").startswith("upload:"):
-        # User cleared the file uploader
         _clear_instance_state()
 
-    # Optional local-only test helper (does not create any deployment dependency)
     local_candidates = [
         p for p in ("Instance_1.vrp", "Instance_2.vrp", "Instance_3.vrp") if Path(p).is_file()
     ]
@@ -174,7 +260,7 @@ def _render_upload() -> None:
     c5.metric("Vehicle Capacity", inst.capacity)
 
     c6, c7, c8, c9 = st.columns(4)
-    c6.metric("Total Demand", inst.total_demand)
+    c6.metric("Total Demand", f"{inst.total_demand:,}")
     c7.metric("Min / Max Demand", f"{min(demands)} / {max(demands)}")
     c8.metric("Avg Demand", f"{sum(demands) / len(demands):.1f}")
     c9.metric("Min Vehicles (Demand/Cap)", math.ceil(inst.total_demand / inst.capacity))
@@ -184,6 +270,10 @@ def _render_upload() -> None:
             f"Customer demand ({max(demands)}) exceeds vehicle capacity ({inst.capacity}); "
             "no feasible single-visit route can serve that customer under current capacity."
         )
+
+    ch1, ch2 = st.columns([1.3, 1.0])
+    ch1.plotly_chart(build_instance_preview_map(inst), use_container_width=True)
+    ch2.plotly_chart(build_demand_histogram(inst), use_container_width=True)
 
     with st.expander("Preview Node Coordinates & Demands (first 15 nodes)"):
         preview_rows = [
@@ -203,7 +293,7 @@ def _render_optimization() -> None:
     st.header("2. Optimization & Key Performance Dashboard")
     inst: CVRPInstance | None = st.session_state.get("instance")
     if inst is None:
-        st.warning("Please upload a valid `.vrp` instance in the **Upload Instance** tab first.")
+        st.warning("Please upload a valid `.vrp` instance in **Upload Instance** first.")
         return
 
     st.subheader("Solver Controls")
@@ -217,9 +307,8 @@ def _render_optimization() -> None:
         seed = 42
         time_limit = 30.0
         st.info(
-            "Default Benchmark Settings: Original Capacity = "
-            f"**{inst.capacity}**, Unrestricted Fleet, EUC_2D Integer Distance, "
-            "Time Limit = **30.0s**, Random Seed = **42**."
+            f"Default Benchmark Settings: Original Capacity = **{inst.capacity}**, "
+            "Unrestricted Fleet, EUC_2D Integer Distance, Time Limit = **30.0s**, Random Seed = **42**."
         )
     else:
         col_s, col_t = st.columns(2)
@@ -236,16 +325,16 @@ def _render_optimization() -> None:
         st.caption("Note: Custom settings are distinct from the mandatory default benchmark mode.")
 
     if st.button("Run Optimization from Scratch", type="primary"):
-        progress_bar = st.progress(0, text="Starting optimization...")
+        progress_bar = st.progress(0, text="Starting AMNRO optimization...")
         status_box = st.empty()
 
         def _on_progress(t_sec: float, dist_val: int, n_veh: int) -> None:
             pct = min(99, int((t_sec / time_limit) * 100))
             progress_bar.progress(
                 pct,
-                text=f"Best distance so far: {dist_val} ({n_veh} vehicles) at {t_sec:.2f}s",
+                text=f"Best distance so far: {dist_val:,} ({n_veh} vehicles) at {t_sec:.2f}s",
             )
-            status_box.caption(f"Latest improvement: distance **{dist_val}** at **{t_sec:.2f}s**")
+            status_box.caption(f"Latest improvement: distance **{dist_val:,}** at **{t_sec:.2f}s**")
 
         solve_res = solve_cvrp(
             inst,
@@ -310,13 +399,14 @@ def _render_route_map() -> None:
         st.warning("Run an optimization first to visualize the routes.")
         return
 
-    col1, col2 = st.columns([2, 1])
+    col1, col2, col3 = st.columns([2, 1, 1])
     vehicle_options = ["All Vehicles"] + [
         f"Vehicle V{rd.vehicle_number} ({rd.num_customers} stops, dist {rd.distance})"
         for rd in val_res.route_details
     ]
-    selected_label = col1.selectbox("Filter Route Display", vehicle_options)
-    show_ids = col2.checkbox("Show Customer ID Labels", value=False)
+    selected_label = col1.selectbox("Filter / Highlight Route", vehicle_options)
+    show_ids = col2.checkbox("Show Customer IDs / Stop #", value=False)
+    dim_others = col3.checkbox("Show Other Routes Dimmed", value=True)
 
     selected_vehicle: int | None = None
     if selected_label != "All Vehicles":
@@ -327,6 +417,7 @@ def _render_route_map() -> None:
         val_res,
         selected_vehicle=selected_vehicle,
         show_customer_ids=show_ids,
+        dim_other_routes=dim_others,
     )
     st.plotly_chart(fig, use_container_width=True)
 
@@ -334,8 +425,9 @@ def _render_route_map() -> None:
 def _render_vehicle_analysis() -> None:
     st.header("4. Vehicle-Wise Route Analysis")
     inst: CVRPInstance | None = st.session_state.get("instance")
+    solve_res: SolveResult | None = st.session_state.get("benchmark_solve")
     val_res: ValidationResult | None = st.session_state.get("benchmark_val")
-    if inst is None or val_res is None:
+    if inst is None or val_res is None or solve_res is None:
         st.warning("Run an optimization first to inspect vehicle-level breakdowns.")
         return
 
@@ -356,8 +448,32 @@ def _render_vehicle_analysis() -> None:
         }
         for rd in val_res.route_details
     ]
+    df_summary = pd.DataFrame(rows)
+
     st.subheader("All Vehicles Summary")
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    dl1, dl2, _ = st.columns([1, 1, 3])
+    dl1.download_button(
+        "Download Route Schedule (CSV)",
+        data=df_summary.to_csv(index=False).encode("utf-8"),
+        file_name=f"{inst.name}_routes.csv",
+        mime="text/csv",
+    )
+    export_payload = {
+        "instance": inst.name,
+        "total_distance": val_res.total_distance,
+        "num_vehicles": val_res.num_vehicles,
+        "feasible": val_res.is_feasible,
+        "elapsed_time_s": solve_res.elapsed_time,
+        "routes": [list(rd.route) for rd in val_res.route_details],
+    }
+    dl2.download_button(
+        "Download Solution (JSON)",
+        data=json.dumps(export_payload, indent=2).encode("utf-8"),
+        file_name=f"{inst.name}_solution.json",
+        mime="application/json",
+    )
+
+    st.dataframe(df_summary, use_container_width=True, hide_index=True)
 
     st.subheader("Inspect Individual Vehicle Route")
     v_nums = [rd.vehicle_number for rd in val_res.route_details]
@@ -401,13 +517,15 @@ def _render_management_insights() -> None:
     insights = generate_management_insights(inst, val_res)
     col1, col2 = st.columns(2)
     with col1:
-        st.subheader("Observed Facts (Computed from Results)")
+        st.markdown('<div class="info-card"><h4>Observed Facts (Computed from Results)</h4>', unsafe_allow_html=True)
         for fact in insights["observed_facts"]:
             st.markdown(f"- {fact}")
+        st.markdown("</div>", unsafe_allow_html=True)
     with col2:
-        st.subheader("Operational Recommendations & Hypotheses")
+        st.markdown('<div class="info-card"><h4>Operational Recommendations & Hypotheses</h4>', unsafe_allow_html=True)
         for rec in insights["recommendations"]:
             st.markdown(f"- {rec}")
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def _render_scenarios() -> None:
@@ -425,16 +543,31 @@ def _render_scenarios() -> None:
         st.warning("Run the baseline optimization in **Optimization** first to enable comparison.")
         return
 
+    preset = st.selectbox(
+        "Scenario Preset",
+        [
+            "Custom Scenario",
+            "Tighter Vehicle Capacity (-15%)",
+            "Larger Vehicle Capacity (+25%)",
+            "Peak Demand Surge (+20%)",
+            "Restricted Fleet (-2 Vehicles)",
+        ],
+    )
+    default_cap = 85 if "Tighter" in preset else (125 if "Larger" in preset else 100)
+    default_dem = 120 if "Surge" in preset else 100
+    default_fleet_on = "Restricted Fleet" in preset
+    default_fleet_val = max(1, bench_val.num_vehicles - 2) if default_fleet_on else max(1, bench_val.num_vehicles)
+
     with st.form("scenario_form"):
         c1, c2, c3, c4 = st.columns(4)
-        cap_pct = c1.number_input("Vehicle Capacity (% of original)", min_value=10, max_value=300, value=100, step=5)
-        dem_pct = c2.number_input("Customer Demand (% of original)", min_value=10, max_value=300, value=100, step=5)
-        use_fleet_cap = c3.checkbox("Restrict Fleet Size", value=False)
+        cap_pct = c1.number_input("Vehicle Capacity (% of original)", min_value=10, max_value=300, value=default_cap, step=5)
+        dem_pct = c2.number_input("Customer Demand (% of original)", min_value=10, max_value=300, value=default_dem, step=5)
+        use_fleet_cap = c3.checkbox("Restrict Fleet Size", value=default_fleet_on)
         max_veh_input = c3.number_input(
             "Max Vehicles Allowed",
             min_value=1,
             max_value=max(1, inst.num_customers),
-            value=max(1, bench_val.num_vehicles),
+            value=default_fleet_val,
             step=1,
         )
         scen_time = c4.slider("Time Limit (s)", min_value=2.0, max_value=30.0, value=15.0, step=1.0)
@@ -515,6 +648,18 @@ def _render_scenarios() -> None:
         m3.metric("Avg Utilization", f"{scen_avg_util:.1f}%", delta=f"{util_diff:+.1f}%")
         m4.metric("Optimization Time", f"{s_solve.elapsed_time:.3f} s")
 
+        st.plotly_chart(
+            build_scenario_comparison_chart(
+                bench_val.total_distance,
+                s_val.total_distance,
+                bench_val.num_vehicles,
+                s_val.num_vehicles,
+                bench_avg_util,
+                scen_avg_util,
+            ),
+            use_container_width=True,
+        )
+
     comp_df = pd.DataFrame(
         [
             {
@@ -545,7 +690,7 @@ def _render_scenarios() -> None:
 
 
 def main() -> None:
-    st.sidebar.title("Navigation")
+    st.sidebar.markdown("### 🚚 CVRP Decision Support")
     sections = [
         "Overview",
         "Upload Instance",
@@ -555,18 +700,20 @@ def main() -> None:
         "Management Insights",
         "Scenario Comparison",
     ]
-    choice = st.sidebar.radio("Go to", sections)
+    choice = st.sidebar.radio("Navigation", sections)
 
     inst: CVRPInstance | None = st.session_state.get("instance")
     if inst is not None:
         st.sidebar.markdown("---")
-        st.sidebar.markdown(f"**Loaded:** `{inst.name}`")
+        st.sidebar.markdown(f"**Instance:** `{inst.name}`")
         st.sidebar.markdown(f"**Customers:** {inst.num_customers} | **Cap:** {inst.capacity}")
         val_res: ValidationResult | None = st.session_state.get("benchmark_val")
         if val_res is not None:
             st.sidebar.markdown(
-                f"**Benchmark:** `{val_res.total_distance:,}` "
-                f"({val_res.num_vehicles} vehicles)"
+                f"**Distance:** `{val_res.total_distance:,}` ({val_res.num_vehicles} vehicles)"
+            )
+            st.sidebar.markdown(
+                f"**Status:** {'✅ FEASIBLE' if val_res.is_feasible else '❌ INVALID'}"
             )
 
     if choice == "Overview":
